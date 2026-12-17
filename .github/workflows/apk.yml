@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK from ZIP
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -12,12 +12,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Find, unzip and build
         run: |
-          cd "$(dirname "$(find . -name settings.gradle -path '*android*' | head -1)")"
-          gradle assembleDebug
+          set -e
+          find_project() {
+            find "$1" \( -name settings.gradle -o -name settings.gradle.kts \) -not -path '*/node_modules/*' \
+              | awk -F/ '{print NF, $0}' | sort -n | head -1 | cut -d' ' -f2-
+          }
+          PROJECT=""
+          # Newest version name first (nexus-v2.zip before nexus-v1.zip)
+          while IFS= read -r ZIP; do
+            [ -n "$ZIP" ] || continue
+            DIR=$(mktemp -d)
+            unzip -q "$ZIP" -d "$DIR"
+            PROJECT=$(find_project "$DIR")
+            if [ -n "$PROJECT" ]; then echo "Using $ZIP"; break; fi
+          done <<< "$(find . -name '*.zip' -not -path './.git/*' | sort -rV)"
+          if [ -z "$PROJECT" ]; then PROJECT=$(find_project .); fi
+          if [ -z "$PROJECT" ]; then echo "::error::No Android project found"; exit 1; fi
+          cd "$(dirname "$PROJECT")"
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            sh ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/apk-out"
+          find . -path '*/outputs/apk/*' -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/apk-out/" \;
       - uses: actions/upload-artifact@v4
         with:
-          name: nexus-apk
-          path: '**/build/outputs/apk/debug/*.apk'
+          name: apk
+          path: apk-out/*.apk
           if-no-files-found: error
