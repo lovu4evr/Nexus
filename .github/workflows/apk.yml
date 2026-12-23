@@ -38,53 +38,59 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # ---------- 2. ZIP dhoondho (repo me) ya Release se download ----------
+      # ---------- 2. ZIP dhoondho (repo me) ya Release se download ---------
       - name: Get project ZIP
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          echo "==> Searching for NEXUS_CAMERA_ULTRA.zip"
+          echo "==> Workspace files:"
+          ls -la
+          find . -maxdepth 3 -type f | head -50
 
           ZIP=""
-          for c in \
-            "NEXUS_CAMERA_ULTRA.zip" \
-            "./NEXUS_CAMERA_ULTRA.zip" \
-            "artifacts/NEXUS_CAMERA_ULTRA.zip" \
-            "release/NEXUS_CAMERA_ULTRA.zip"; do
-            if [ -f "$c" ]; then ZIP="$c"; break; fi
-          done
-
-          # recursive search (max depth 4)
-          if [ -z "$ZIP" ]; then
-            ZIP=$(find . -maxdepth 4 -type f -name 'NEXUS_CAMERA_ULTRA.zip' 2>/dev/null | head -1 || true)
+          # 1) Local search
+          if [ -f "NEXUS_CAMERA_ULTRA.zip" ]; then
+            ZIP="NEXUS_CAMERA_ULTRA.zip"
+          else
+            ZIP=$(find . -maxdepth 4 -type f -iname '*NEXUS*CAMERA*.zip' 2>/dev/null | head -1 || true)
           fi
 
-          # Release se download (latest ya tag)
+          # 2) Agar nahi mila → seedha GitHub se download
           if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
-            echo "ZIP not in workspace — trying GitHub Release..."
-            gh release download --pattern 'NEXUS_CAMERA_ULTRA.zip' --dir . 2>/dev/null || true
-            # specific tag optional:
-            # gh release download v1.0.0 --pattern 'NEXUS_CAMERA_ULTRA.zip' --dir . || true
-            if [ -f "NEXUS_CAMERA_ULTRA.zip" ]; then
-              ZIP="NEXUS_CAMERA_ULTRA.zip"
-            fi
+            echo "==> Local ZIP nahi mila, downloading from GitHub..."
+            curl -fL --retry 5 --retry-delay 2 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              -o NEXUS_CAMERA_ULTRA.zip \
+              "https://api.github.com/repos/\( {{ github.repository }}/contents/NEXUS_CAMERA_ULTRA.zip?ref= \){{ github.ref_name }}" \
+              || curl -fL --retry 5 \
+                -o NEXUS_CAMERA_ULTRA.zip \
+                "https://github.com/\( {{ github.repository }}/raw/ \){{ github.ref_name }}/NEXUS_CAMERA_ULTRA.zip" \
+              || curl -fL --retry 5 \
+                -o NEXUS_CAMERA_ULTRA.zip \
+                "https://github.com/lovu4evr/Nexus/raw/main/NEXUS_CAMERA_ULTRA.zip"
+
+            ZIP="NEXUS_CAMERA_ULTRA.zip"
           fi
 
-          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
-            echo "ERROR: NEXUS_CAMERA_ULTRA.zip nahi mila"
-            echo "Repo contents:"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: ZIP still missing"
             ls -la
-            find . -maxdepth 3 -type f | head -50
-            echo ""
-            echo "FIX: ZIP ko repo root pe push karo YA GitHub Release me upload karo (name: NEXUS_CAMERA_ULTRA.zip)"
             exit 1
           fi
 
-          echo "Using ZIP: $ZIP"
+          # size check (empty / LFS pointer nahi hona chahiye)
+          SIZE=$(stat -c%s "$ZIP" 2>/dev/null || stat -f%z "$ZIP")
+          echo "ZIP size: $SIZE bytes"
+          if [ "$SIZE" -lt 10000 ]; then
+            echo "ERROR: ZIP too small ($SIZE) — maybe LFS pointer or bad download"
+            head -c 200 "$ZIP" || true
+            exit 1
+          fi
+
           echo "ZIP_PATH=$ZIP" >> $GITHUB_ENV
           ls -lh "$ZIP"
-
       # ---------- 3. Unzip + project folder detect ----------
       - name: Unzip project
         run: |
