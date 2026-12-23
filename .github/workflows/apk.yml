@@ -126,10 +126,22 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: >
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+            cmdline-tools;latest
 
-      - name: Accept licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
-
+      - name: Accept Android licenses
+        run: |
+          set +e
+          yes | sdkmanager --licenses >/dev/null 2>&1
+          yes | sdkmanager --licenses >/dev/null 2>&1
+          sdkmanager --list_installed || true
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls -la $ANDROID_HOME || true
       # ---------- 5. Gradle wrapper fix ----------
       - name: Ensure Gradle wrapper
         working-directory: ${{ env.PROJECT_DIR }}
