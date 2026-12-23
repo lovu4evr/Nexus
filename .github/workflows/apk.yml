@@ -147,42 +147,26 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -e
+          echo "Project dir: $(pwd)"
+          ls -la
+
+          # Purana broken wrapper hatao
+          rm -f gradlew gradlew.bat
+          rm -rf gradle/wrapper
           mkdir -p gradle/wrapper
 
-          if [ ! -f gradle/wrapper/gradle-wrapper.properties ]; then
-            cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
-          networkTimeout=10000
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
-          fi
+          # Official Gradle binary download karke wrapper generate karo
+          curl -fsSL -o /tmp/gradle-8.7-bin.zip \
+            https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/gradle-8.7-bin.zip -d /tmp
+          /tmp/gradle-8.7/bin/gradle wrapper --gradle-version 8.7
 
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            curl -fsSL -o gradle/wrapper/gradle-wrapper.jar \
-              https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wrapper/gradle-wrapper.jar
-          fi
-
-          if [ ! -f gradlew ]; then
-            curl -fsSL -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradlew
-          fi
           chmod +x gradlew
           ls -la gradlew gradle/wrapper/
+          # jar valid hai ya nahi check
+          file gradle/wrapper/gradle-wrapper.jar
+          jar tf gradle/wrapper/gradle-wrapper.jar | head -5
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            \~/.gradle/caches
-            \~/.gradle/wrapper
-          key: \( {{ runner.os }}-gradle-nexus- \){{ hashFiles('**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-nexus-
-            ${{ runner.os }}-gradle-
-
-      # ---------- 6. Build ----------
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
