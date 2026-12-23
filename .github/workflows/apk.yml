@@ -177,8 +177,10 @@ jobs:
           path: |
             \~/.gradle/caches
             \~/.gradle/wrapper
-          key: \( {{ runner.os }}-gradle-nexus- \){{ hashFiles('_project/**/*.gradle*', '_project/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: ${{ runner.os }}-gradle-nexus-
+          key: \( {{ runner.os }}-gradle-nexus- \){{ hashFiles('**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-nexus-
+            ${{ runner.os }}-gradle-
 
       # ---------- 6. Build ----------
       - name: Build debug APK
